@@ -20,8 +20,13 @@ resources:
     memory: 512Mi
 
 jvm:
-  # Heap tối đa ~307Mi trong 512Mi; chốt lại sau khi đo RSS dưới tải (spec G0, values lab của hello).
-  maxRAMPercentage: 60
+  # 50 (heap tối đa 256Mi trong 512Mi), chốt cho G1 ở G0-34 (2026-11-28, bản ghi G0 mục 12 trong repo docs).
+  # 50 là số tính, chưa đo trực tiếp. Đo với 60, k6 50 req/s trong 4 phút, NMT summary: RSS đỉnh 303Mi (59% limit), heap committed chỉ 76Mi, nên
+  # phần ngoài heap trong RSS là ~227Mi (CDS/AOT 67, code cache 52, metaspace 26, malloc, thread, phần NMT không
+  # thấy). Với 60, heap đầy (308Mi) + 227Mi = 535Mi > limit: rò heap sẽ thành OOMKilled của kernel thay vì
+  # OutOfMemoryError có stack. Với 50: 256 + 227 = 483Mi, vẫn dưới limit. Service G1 copy values này rồi đo NMT
+  # lần đầu lên lab; ngoài heap vượt 256Mi (JPA, Kafka) thì nâng limit, không hạ heap dưới 256Mi.
+  maxRAMPercentage: 50
 
 env:
   SPRING_PROFILES_ACTIVE: "lab"
