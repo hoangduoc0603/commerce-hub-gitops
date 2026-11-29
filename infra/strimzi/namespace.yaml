@@ -1,0 +1,15 @@
+# Namespace của Strimzi Cluster Operator và cụm Kafka main (G1-01). Operator chạy namespace-scoped (chart mặc định
+# watchNamespaces: [] = namespace của release), nên CR Kafka, KafkaNodePool và mọi KafkaTopic cũng nằm ở đây: Topic Operator
+# chỉ theo dõi namespace của cụm. Service khai KafkaTopic của mình trong gitops nhưng đích là namespace này.
+# - restricted: chart đặt securityContext restricted cho operator; pod broker và Entity Operator theo restricted nhờ
+#   STRIMZI_POD_SECURITY_PROVIDER_CLASS=restricted (apps/lab/strimzi.yaml).
+# - Prune=false, Delete=false: commit lỡ hay xóa app không kéo theo namespace (xóa namespace là xóa broker, PVC, Secret CA).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kafka
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.37
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
