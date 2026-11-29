@@ -5,8 +5,8 @@
 # - Project platform: KafkaTopic của service cũng phải nằm ở namespace kafka (Topic Operator chỉ theo dõi namespace của
 #   cụm), mà project commerce không deploy được vào đây. Cách đưa KafkaTopic của service lên lab chốt ở ticket gitops
 #   đầu tiên có topic (G1-06).
-# - Xóa app (finalizer cascade) xóa CR Kafka, tức là xóa pod broker và Secret CA; PVC còn lại (deleteClaim: false).
-#   Không gắn Prune=false/Delete=false cho CR Kafka: dựng lại cụm từ PVC cũ cần cùng cluster ID, không tự động được.
+# - App có finalizer cascade như mọi child app, nhưng CR Kafka và KafkaNodePool mang Prune=false/Delete=false (xem
+#   infra/kafka/kafka.yaml), nên xóa app hay lỡ xóa file không kéo theo broker và dữ liệu. Cùng cách với pg-main.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

@@ -6,8 +6,9 @@
 # - Wave 6: CRD có trước CR Kafka (app kafka, wave 7). Không phụ thuộc kube-prometheus-stack: chưa bật metric (ticket G1-38).
 # - Chart Helm OCI chính thức, ghim 1.3.1 (kafka.md: không dùng install/latest). repoURL không có tiền tố oci://, như
 #   cert-manager.
-# - ServerSideApply=true: CRD kafkas đã khoảng 159 KiB JSON (đo 2026-11-29), mỗi bản Strimzi thêm field; client-side
-#   apply lưu cả object vào annotation last-applied-configuration, giới hạn 262 144 byte. Cùng cách với các operator khác.
+# - ServerSideApply=true (dự phòng): CRD kafkas khoảng 159 KiB JSON (đo 2026-11-29), chưa vượt giới hạn 262 144 byte của
+#   annotation last-applied-configuration mà client-side apply ghi, nhưng mỗi bản Strimzi thêm field. Cùng cách với các
+#   operator khác.
 # - Lệch chuẩn có chủ đích (ADR-0004): operator 1 replica. Operator chết thì broker đang chạy vẫn phục vụ; chỉ thay đổi CR
 #   (Kafka, KafkaTopic) bị treo tới khi pod lên lại.
 apiVersion: argoproj.io/v1alpha1
@@ -36,7 +37,7 @@ spec:
         valuesObject:
           # Ghim digest (image index đa kiến trúc, tra `docker buildx imagetools inspect quay.io/strimzi/operator:1.3.1`
           # ngày 2026-11-29). Template strimzi.image của chart sinh <registry>/<repo>/<name>@<digest> khi có digest.
-          # Cùng image cho operator, Topic Operator, User Operator và init container của broker (chỉ dùng khi bật rack).
+          # Cùng image cho operator, Topic Operator, User Operator và init container của broker (chỉ chạy khi bật rack hoặc có listener nodeport).
           image:
             digest: sha256:55460ee268f7c7108badb50421fcb215cadd2182406c288c4a939744107a7926
           topicOperator:

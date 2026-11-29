@@ -12,6 +12,9 @@ metadata:
   name: dual-role
   labels:
     strimzi.io/cluster: main
+  # Như CR Kafka bên dưới: xóa pool là xóa pod broker và metadata quorum của nó.
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   replicas: 3
   roles:
@@ -60,6 +63,11 @@ apiVersion: kafka.strimzi.io/v1
 kind: Kafka
 metadata:
   name: main
+  # gitops-argocd.md: CR giữ dữ liệu mang Delete=false, như Cluster pg-main. Xóa CR là xóa pod broker và Secret CA; PVC còn
+  # (deleteClaim: false) nhưng dựng lại cụm từ PVC cũ cần đúng cluster ID, không tự động được. Prune=false chặn commit lỡ;
+  # Delete=false chặn cascade khi xóa app kafka.
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   kafka:
     version: 4.3.2
@@ -78,9 +86,9 @@ spec:
     config:
       # Độ bền (kafka.md mục "Cấu hình broker"): RF 3, min ISR 2 thì mất một broker vẫn ghi được và không mất dữ liệu đã ack.
       default.replication.factor: 3
-      # Từ Kafka 4.1, khi bật Eligible Leader Replicas (mặc định cho cụm mới) giá trị mức broker bị bỏ qua. Vẫn đặt cho khớp
-      # mẫu Strimzi, nhưng mỗi KafkaTopic PHẢI tự đặt min.insync.replicas: "2" (kafka.md). Cụm có áp giá trị này hay không:
-      # bản ghi thí nghiệm G1 mục 1.
+      # Từ Kafka 4.1, khi bật Eligible Leader Replicas (cụm này bật) Kafka dùng giá trị mức cụm, không dùng giá trị mức broker.
+      # Đo 2026-11-29 (bản ghi thí nghiệm G1 mục 1): giá trị này đã thành giá trị mức cụm (DYNAMIC_DEFAULT_BROKER_CONFIG=2),
+      # ai ghi chưa xác minh. Mỗi KafkaTopic vẫn tự đặt min.insync.replicas: "2" (kafka.md) để không dựa vào chi tiết đó.
       min.insync.replicas: 2
       offsets.topic.replication.factor: 3
       transaction.state.log.replication.factor: 3
