@@ -8,8 +8,9 @@
 #   (remote state, docs/MANAGED.md). Tài nguyên tạo tay không bị xóa.
 # - $(env:X): thay bằng biến môi trường của Job lúc chạy (secret lấy từ SealedSecret, không nằm trong Git).
 #
-# Phạm vi G0 (spec G0 mục "Sửa phạm vi 2026-11-15"): brute force, SMTP, token/phiên, event, client smoke-test, group
-# ops-admin. Chưa có (G1): đăng ký, quên mật khẩu, theme, passwordPolicy, client seller-web/admin-web, role platform-admin.
+# Phạm vi G0 (spec G0 mục "Sửa phạm vi 2026-11-15"): brute force, token/phiên, event, client smoke-test, group
+# ops-admin. Chưa có (G1): đăng ký, đổi mật khẩu (kc_action=UPDATE_PASSWORD), theme, passwordPolicy, client
+# seller-web/admin-web, role platform-admin.
 # Chưa có (G7): client argocd, grafana cho SSO.
 # Realm master KHÔNG quản lý ở đây (lý do: docs/runbooks/keycloak-admin.md mục "Realm master và keycloak-config-cli").
 realm: commerce-hub
@@ -19,12 +20,12 @@ displayName: commerce-hub
 sslRequired: external
 
 # --- Đăng nhập ---------------------------------------------------------------------------------------------------------
-# Account đăng nhập bằng email (keycloak.md mục "Account, Workspace và vai trò"). Đăng ký, quên mật khẩu: G1.
+# Account đăng nhập bằng email (keycloak.md mục "Account, Workspace và vai trò"). Đăng ký: G1. Không có quên mật khẩu (SRS 1.5).
 loginWithEmailAllowed: true
 duplicateEmailsAllowed: false
 registrationAllowed: false
 resetPasswordAllowed: false
-# Tắt: bật thì Keycloak chặn đăng nhập tới khi xác minh xong, trái F1.1a. Xác minh chạy bằng kc_action=VERIFY_EMAIL (G1).
+# Tắt: SRS 1.5 bỏ xác minh email (F1.1a), Keycloak không gửi email.
 verifyEmail: false
 
 # --- Token và phiên (keycloak.md mục "Token, phiên, brute force") -----------------------------------------------------
@@ -67,17 +68,10 @@ adminEventsDetailsEnabled: false
 attributes:
   adminEventsExpiration: "604800"
 
-# --- SMTP: Mailpit trên gw (ADR-0014, cluster-entry.md mục "Mailpit trên gw") -------------------------------------------
-# Không TLS, không xác thực: Mailpit chỉ tới được trong lab và tailnet (lệch chuẩn có chủ đích). Đọc thư ở
-# http://10.20.0.5:8025. Egress của Keycloak không bị NetworkPolicy chặn (policy của operator chỉ có Ingress).
-smtpServer:
-  host: 10.20.0.5
-  port: "1025"
-  from: no-reply@lab.internal
-  fromDisplayName: commerce-hub (lab)
-  ssl: "false"
-  starttls: "false"
-  auth: "false"
+# --- Email: Keycloak không gửi email (SRS 1.5, 2026-11-29) --------------------------------------------------------------
+# Không xác minh email, không quên mật khẩu; Mailpit không cài. Khai map rỗng thay vì xóa khối: trường không khai thì
+# keycloak-config-cli giữ giá trị đang có trên server, nên phải khai rỗng để gỡ cấu hình SMTP cũ (G0-11 trỏ Mailpit).
+smtpServer: {}
 
 # --- Group ---------------------------------------------------------------------------------------------------------------
 # Người vận hành lab (spec G0 mục Keycloak). G7: client argocd, grafana map group này sang quyền admin của Argo CD và

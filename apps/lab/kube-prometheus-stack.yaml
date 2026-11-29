@@ -91,7 +91,7 @@ spec:
                       requests:
                         storage: 10Gi
           # Alertmanager đơn bản, chưa gửi alert đi đâu: config mặc định của chart route mọi alert về receiver 'null'
-          # (receiver thật, ví dụ email qua Mailpit hay Slack: G7 cùng alert SLO). Không route trên edge: chỉ
+          # (receiver thật, ví dụ Slack: G7 cùng alert SLO). Không route trên edge: chỉ
           # `kubectl -n observability port-forward svc/kube-prometheus-stack-alertmanager 9093`. Không PVC: silence mất
           # khi pod khởi động lại (chấp nhận ở lab; chưa có ai nhận alert để silence).
           alertmanager:
