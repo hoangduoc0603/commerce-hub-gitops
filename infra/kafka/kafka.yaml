@@ -87,9 +87,10 @@ spec:
       transaction.state.log.min.isr: 2
       # Topic chỉ tạo từ KafkaTopic: topic tự tạo mang cấu hình mặc định và Topic Operator có thể không sửa được.
       auto.create.topics.enable: false
-      # TẠM BẬT cho thí nghiệm của G1-01 (xóa topic perf). Đích là false (kafka.md): xóa topic là thủ tục có chủ đích (bật,
-      # xóa, tắt; mỗi lần đổi là một lượt rolling restart vì đây là config tĩnh).
-      delete.topic.enable: true
+      # Xóa topic là thủ tục có chủ đích (kafka.md): commit bật true, xóa, commit tắt lại. Config tĩnh, mỗi lần đổi là một lượt
+      # rolling restart 3 broker. Khi false, broker từ chối mọi DeleteTopics (TopicDeletionDisabledException), kể cả từ Topic
+      # Operator khi một KafkaTopic bị xóa hay prune.
+      delete.topic.enable: false
   entityOperator:
     # Topic Operator có limit: image operator đặt -XX:MaxRAMPercentage, không có limit thì heap tính theo RAM node (kafka.md).
     # 256 Mi theo ngân sách G1.
