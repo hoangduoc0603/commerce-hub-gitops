@@ -1,0 +1,103 @@
+# Cụm Kafka main: Kafka 4.3.2 KRaft, 3 node dual-role (controller + broker), một node mỗi VM. Ticket G1-01.
+# Chuẩn: docs/standards/kafka.md (Cụm KRaft trên Strimzi, Cấu hình broker, Lệch chuẩn có chủ đích ở home lab). ADR-0004.
+# Mẫu: packaging/examples/kafka/kafka-with-dual-role-nodes.yaml của Strimzi 1.3.1.
+#
+# Client trong cụm: bootstrap main-kafka-bootstrap.kafka.svc:9092 (plaintext, không xác thực).
+#
+# Static controller quorum: Strimzi không đổi được tập controller sau khi tạo (kafka.md). Đổi replicas, roles hay tách
+# controller ra pool riêng nghĩa là dựng cụm mới và chuyển dữ liệu.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  labels:
+    strimzi.io/cluster: main
+spec:
+  replicas: 3
+  roles:
+    - controller
+    - broker
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        # local-path (StorageClass mặc định) không áp dung lượng: PV là thư mục trên đĩa node (khoảng 76 GiB trống mỗi
+        # node, 2026-11-29). Số này chỉ là nhãn, nhưng là cận dưới khi chuyển sang StorageClass thật.
+        size: 10Gi
+        class: local-path
+        # Xóa node khỏi pool hay xóa CR không xóa PVC: dữ liệu và metadata KRaft còn lại để khôi phục.
+        deleteClaim: false
+        # Metadata log KRaft chung volume với dữ liệu (pool chỉ có một volume).
+        kraftMetadata: shared
+  # 1 Gi mỗi broker, request = limit (kafka.md, ADR-0004 bảng "Ngân sách G1"). Heap 512m; phần còn lại cho metaspace,
+  # buffer mạng, direct memory. Page cache của log nằm trong cgroup nhưng kernel thu hồi được trước khi OOM.
+  # CPU không đặt limit (tránh throttle khi rebalance, phục hồi replica).
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      memory: 1Gi
+  jvmOptions:
+    -Xms: 512m
+    -Xmx: 512m
+  template:
+    pod:
+      # Mỗi node một VM: mất một VM vẫn còn 2/3 controller và 2/3 replica (kafka.md). required, không preferred: hai node
+      # chung VM thì mất VM đó là mất quorum. Cụm có đúng 3 VM và k8s-cp không có taint, nên đủ chỗ (request k8s-cp
+      # 5 216 / 7 200 Mi trước Kafka). Hệ quả: một VM hỏng thì pod của nó Pending (PV local-path cũng gắn chặt node).
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  strimzi.io/cluster: main
+                  strimzi.io/pool-name: dual-role
+              topologyKey: kubernetes.io/hostname
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: main
+spec:
+  kafka:
+    version: 4.3.2
+    metadataVersion: 4.3-IV0
+    # Ghim digest (image index đa kiến trúc, tra `docker buildx imagetools inspect quay.io/strimzi/kafka:1.3.1-kafka-4.3.2`
+    # ngày 2026-11-29). Phải khớp version ở trên: operator không kiểm image có đúng bản Kafka đó không.
+    image: quay.io/strimzi/kafka:1.3.1-kafka-4.3.2@sha256:bc23e15a057a5e26e19b10eaa5be4d727b2483a1fe63f9645dcbeca4116d1013
+    listeners:
+      # LỆCH CHUẨN CÓ CHỦ ĐÍCH (G1, rà phạm vi 2026-11-29): listener nội bộ không TLS, không xác thực, không ACL. Rủi ro: pod
+      # nào trong cụm cũng đọc, ghi, xóa được mọi topic và group. mTLS + KafkaUser có ACL theo service hoãn tới G7
+      # (kafka.md mục "Lệch chuẩn có chủ đích ở home lab"). type internal: chỉ Service ClusterIP, không ra ngoài cụm.
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      # Độ bền (kafka.md mục "Cấu hình broker"): RF 3, min ISR 2 thì mất một broker vẫn ghi được và không mất dữ liệu đã ack.
+      default.replication.factor: 3
+      # Từ Kafka 4.1, khi bật Eligible Leader Replicas (mặc định cho cụm mới) giá trị mức broker bị bỏ qua. Vẫn đặt cho khớp
+      # mẫu Strimzi, nhưng mỗi KafkaTopic PHẢI tự đặt min.insync.replicas: "2" (kafka.md). Cụm có áp giá trị này hay không:
+      # bản ghi thí nghiệm G1 mục 1.
+      min.insync.replicas: 2
+      offsets.topic.replication.factor: 3
+      transaction.state.log.replication.factor: 3
+      transaction.state.log.min.isr: 2
+      # Topic chỉ tạo từ KafkaTopic: topic tự tạo mang cấu hình mặc định và Topic Operator có thể không sửa được.
+      auto.create.topics.enable: false
+      # TẠM BẬT cho thí nghiệm của G1-01 (xóa topic perf). Đích là false (kafka.md): xóa topic là thủ tục có chủ đích (bật,
+      # xóa, tắt; mỗi lần đổi là một lượt rolling restart vì đây là config tĩnh).
+      delete.topic.enable: true
+  entityOperator:
+    # Topic Operator có limit: image operator đặt -XX:MaxRAMPercentage, không có limit thì heap tính theo RAM node (kafka.md).
+    # 256 Mi theo ngân sách G1.
+    topicOperator:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          memory: 256Mi
+    # Không bật User Operator: G1 không có KafkaUser (mTLS và ACL hoãn tới G7). Bớt 256 Mi so với ngân sách G1.

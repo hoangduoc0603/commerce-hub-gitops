@@ -1,0 +1,37 @@
+# Cụm Kafka main (CR Kafka, KafkaNodePool) ở namespace kafka. Mã nguồn ở infra/kafka/. Ticket G1-01.
+# Chuẩn: docs/standards/kafka.md. ADR-0004.
+#
+# - Wave 7: sau operator Strimzi (6, CRD phải có trước).
+# - Project platform: KafkaTopic của service cũng phải nằm ở namespace kafka (Topic Operator chỉ theo dõi namespace của
+#   cụm), mà project commerce không deploy được vào đây. Cách đưa KafkaTopic của service lên lab chốt ở ticket gitops
+#   đầu tiên có topic (G1-06).
+# - Xóa app (finalizer cascade) xóa CR Kafka, tức là xóa pod broker và Secret CA; PVC còn lại (deleteClaim: false).
+#   Không gắn Prune=false/Delete=false cho CR Kafka: dựng lại cụm từ PVC cũ cần cùng cluster ID, không tự động được.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kafka
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/hoangduoc0603/commerce-hub-gitops.git
+    targetRevision: main
+    path: infra/kafka
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kafka
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
