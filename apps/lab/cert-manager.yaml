@@ -83,15 +83,16 @@ spec:
             extraArgs:
               - --enable-customresourcedefinitions-injectable=false
               - --enable-apiservices-injectable=false
+            # 32 Mi (ADR-0004 xét lại 2026-11-29: limit không dưới đỉnh × 1,3, làm tròn lên bội 32 Mi; bản ghi G0 mục 12); đo 2026-11-29: đỉnh working set 40 giờ 21 Mi (sau khi tắt theo dõi CRD ở trên). GOMEMLIMIT ~90%.
             resources:
               requests:
                 cpu: 10m
-                memory: 64Mi
+                memory: 32Mi
               limits:
-                memory: 64Mi
+                memory: 32Mi
             extraEnv:
               - name: GOMEMLIMIT
-                value: 57MiB
+                value: 28MiB
           # Lab không dùng ACME; controller chỉ nhận image này qua cờ. Ghim để cấu hình không còn tag trôi.
           acmesolver:
             image:

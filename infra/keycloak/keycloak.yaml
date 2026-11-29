@@ -124,13 +124,14 @@ spec:
   # update vẫn có downtime, còn Auto chạy thêm một Job bằng image Keycloak để so tương thích, tốn RAM mà không được gì.
 
   resources:
-    # Request = limit memory 1,5 Gi (keycloak.md, lệch chuẩn có chủ đích: hướng dẫn container khuyên 2 GB). Heap mặc định
-    # 70% limit (~1 075 Mi). Không CPU limit (tránh throttle lúc khởi động có build lại); request 500m.
+    # Request = limit memory 1 152 Mi (keycloak.md, lệch chuẩn có chủ đích: hướng dẫn container khuyên 2 GB) (ADR-0004 xét lại 2026-11-29: limit không dưới đỉnh × 1,3, làm tròn lên bội 32 Mi; bản ghi G0 mục 12);
+    # đo 2026-11-29: đỉnh working set 40 giờ 849 Mi, RSS 798 Mi ở limit 1 536. Image đặt -XX:MaxRAMPercentage=70 -XX:InitialRAMPercentage=50 (đọc từ
+    # tiến trình 2026-11-29): heap tối đa ~806 Mi, còn ~346 Mi cho phần ngoài heap. Không CPU limit (tránh throttle lúc khởi động có build lại); request 500m.
     requests:
       cpu: 500m
-      memory: 1536Mi
+      memory: 1152Mi
     limits:
-      memory: 1536Mi
+      memory: 1152Mi
 
   unsupported:
     # Operator 26.8.2 không đặt securityContext nào cho pod Keycloak (KeycloakDeploymentDependentResource.java), nên PSA

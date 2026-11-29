@@ -21,20 +21,23 @@ spec:
     spec:
       containers:
         - name: argocd-application-controller
-          # 768Mi thay 512Mi (G0-34, 2026-11-28): với 512Mi/GOMEMLIMIT 460MiB controller bị OOMKilled 7 lần trong
+          # 1Gi (ADR-0004 xét lại 2026-11-29): ở 768Mi/GOMEMLIMIT 690MiB đỉnh working set theo giờ vẫn 722–765Mi trong 5 giờ
+          # đầu, dù heap sống chỉ ~180 MB: cấp phát tạm theo chu kỳ (nguyên nhân chưa xác minh; giả thuyết là OpenAPI của
+          # 95 CRD, heap profile và bớt CRD hoãn tới G7).
+          # Trước đó 768Mi thay 512Mi (G0-34, 2026-11-28): với 512Mi/GOMEMLIMIT 460MiB controller bị OOMKilled 7 lần trong
           # 16 giờ (02:37–18:37 UTC, không tải), đỉnh working set theo giờ 495–510Mi. GOMEMLIMIT là trần mềm: dữ liệu sống (cache
           # mọi resource của cụm, 95 CRD) vượt 460MiB thì GC chạy liên tục mà không hạ được, rồi chạm limit.
           # Lệch +256Mi so với bảng ngân sách, ghi ở bản ghi G0 mục 12 (docs/experiments/2026-11-g0.md); quyết
           # định giữ hay sửa ADR-0004 dời tới lúc Kafka lên ở đầu G1.
           env:
             - name: GOMEMLIMIT
-              value: 690MiB
+              value: 920MiB
           resources:
             requests:
               cpu: 250m
-              memory: 768Mi
+              memory: 1Gi
             limits:
-              memory: 768Mi
+              memory: 1Gi
 ---
 apiVersion: apps/v1
 kind: Deployment

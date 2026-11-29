@@ -42,17 +42,17 @@ spec:
           # PostgreSQL, nên instance manager trong pod pg-main cũng ghim digest này. Digest là image index đa kiến trúc.
           image:
             tag: 1.30.1@sha256:923c267ec29636db3bee20f993d0ec4973fa22998e1adad37da79e4d32b5bc07
-          # Ngân sách 200 Mi (ticket 04 của map). Memory requests = limits; CPU không đặt limit (tránh throttle). GOMEMLIMIT
+          # 128 Mi (ADR-0004 xét lại 2026-11-29: limit không dưới đỉnh × 1,3, làm tròn lên bội 32 Mi; bản ghi G0 mục 12); đo 2026-11-29: đỉnh working set 40 giờ 66 Mi (200 Mi theo ngân sách cũ). Memory requests = limits; CPU không đặt limit (tránh throttle). GOMEMLIMIT
           # khoảng 90% limit để GC của Go thu dọn trước khi chạm limit cgroup.
           resources:
             requests:
               cpu: 50m
-              memory: 200Mi
+              memory: 128Mi
             limits:
-              memory: 200Mi
+              memory: 128Mi
           additionalEnv:
             - name: GOMEMLIMIT
-              value: 180MiB
+              value: 115MiB
     # Namespace và CRD do platform tạo (không CreateNamespace).
     - repoURL: https://github.com/hoangduoc0603/commerce-hub-gitops.git
       targetRevision: main
