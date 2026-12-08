@@ -22,6 +22,14 @@ jvm:
   # workspace có thêm Hibernate và kafka-clients nên ngoài heap lớn hơn hello: đo NMT lần đầu lên lab (G1-06, mục Kết quả
   # của ticket); vượt 256Mi thì nâng limit, không hạ heap dưới 256Mi.
   maxRAMPercentage: 50
+  # G1 tường minh, không để JVM tự chọn. Trong 512Mi (dưới 1 792 MB, không phải "server class") JVM tự chọn SerialGC, còn AOT
+  # cache trong image (Dockerfile, -XX:AOTCacheOutput) được train trên máy build nhiều RAM nên dùng G1. JDK 25.0.5.1 của
+  # image 0a60664 gặp lệch đó thì dừng hẳn: "AOT cache has aot-linked classes but the archived heap objects cannot be
+  # loaded ... unrecoverable error", Job migrate Error ngay (G1-06, 2026-12-08; AOTMode=auto cũng không cứu). Tái hiện bằng
+  # docker run -m 512m: mặc định lỗi, thêm cờ này thì -XX:AOTMode=on chạy, "Using AOT-linked classes: true". hello
+  # (JDK 25.0.5+8) cùng cấu hình vẫn nạp được cache. Sửa gốc nằm ở image (train và chạy cùng một GC); khi image ghim GC
+  # thì bỏ dòng này.
+  extraOptions: "-XX:+UseG1GC"
 
 env:
   # Không có application-lab.yaml; profile chỉ để log và actuator cho thấy môi trường, như hello.
