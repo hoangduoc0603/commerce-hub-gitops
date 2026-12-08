@@ -12,8 +12,10 @@
 # Chung cho mọi role: superuser/createdb/createrole/replication để mặc định false; databaseRoleReclaimPolicy để mặc định
 # retain (xóa nhầm CR không DROP ROLE). Role do CR quản lý: không sửa bằng ALTER ROLE (DatabaseRole không phát hiện drift).
 #
-# connectionLimit: tổng mọi role LOGIN phải dưới 97 (runbook mục 1). Sau G1-06: workspace 12, keycloak 20; role của hello
-# còn trong PostgreSQL (retain) với 12 nhưng không còn dòng pg_hba nên không ai đăng nhập được.
+# connectionLimit (bắt buộc ghi rõ, bỏ trống là -1): tổng giới hạn mọi role LOGIN phải dưới 97 (max_connections 100
+# trừ 3 reserved) để một service chiếm hết phần của nó không làm service khác hết chỗ (ADR-0003). Bảng ngân sách và
+# lệnh kiểm: docs/runbooks/pg-main-them-service.md mục 1. Sau G1-06 tổng là 44: workspace 12, keycloak 20, và 12 của
+# hello_* (còn trong PostgreSQL vì retain, nhưng không còn dòng pg_hba nên không ai đăng nhập được).
 ---
 apiVersion: postgresql.cnpg.io/v1
 kind: DatabaseRole
@@ -41,8 +43,10 @@ spec:
     name: pg-main
   name: workspace_lookup
   comment: "workspace: chỉ sở hữu hàm SECURITY DEFINER tra cứu chéo Workspace (NOLOGIN, BYPASSRLS)"
-  # BYPASSRLS chỉ superuser cấp được nên phải qua CR. Không ai đăng nhập bằng role này; hai hàm tra cứu của G1-03
-  # (Workspace của một Account, số Workspace sở hữu) thuộc role này và chạy với quyền của nó (ADR-0010).
+  # BYPASSRLS chỉ superuser cấp được nên phải qua CR. Không ai đăng nhập bằng role này: thuộc tính role (LOGIN,
+  # BYPASSRLS) không di truyền qua membership, nên migrator là thành viên vẫn không có BYPASSRLS; hàm SECURITY DEFINER
+  # chạy với quyền của owner hàm mới dùng tới nó (ADR-0010). Ở workspace: hai hàm tra cứu của G1-03 (Workspace của một
+  # Account, số Workspace sở hữu).
   login: false
   bypassrls: true
 ---

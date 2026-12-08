@@ -8,7 +8,7 @@
 # Sửa: xóa mọi header chuyển tiếp do client gửi ở earlyRequestHeaders, chạy TRƯỚC thao tác header dựng sẵn của Envoy;
 # sau đó Envoy tự thêm X-Forwarded-For (IP nó thấy) và X-Forwarded-Proto. Không có proxy HTTP nào đứng trước edge (gw
 # chỉ SNAT), nên không header nào từ ngoài đáng tin (numTrustedHops mặc định 0).
-# Áp cho mọi route của edge (argocd., hello., auth.): không backend nào phải tự lọc.
+# Áp cho mọi route của edge (argocd., auth., grafana.; hello. gỡ ở G1-06): không backend nào phải tự lọc.
 # API: https://gateway.envoyproxy.io/docs/api/extension_types/#clienttrafficpolicy (v1.10)
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: ClientTrafficPolicy
