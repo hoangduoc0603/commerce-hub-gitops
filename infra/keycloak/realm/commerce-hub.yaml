@@ -9,9 +9,11 @@
 # - $(env:X): thay bằng biến môi trường của Job lúc chạy (secret lấy từ SealedSecret, không nằm trong Git).
 #
 # Phạm vi G0 (spec G0 mục "Sửa phạm vi 2026-11-15"): brute force, token/phiên, event, client smoke-test, group
-# ops-admin. Chưa có (G1): đăng ký, đổi mật khẩu (kc_action=UPDATE_PASSWORD), theme, passwordPolicy, client
-# seller-web/admin-web, role platform-admin.
-# Chưa có (G7): client argocd, grafana cho SSO.
+# ops-admin. G1 (ticket G1-08, spec G1 mục "Keycloak"): đăng ký, passwordPolicy, user profile chỉ email, browser flow
+# bắt OTP cho platform-admin, client seller-web, catalog, admin-web, role platform-admin.
+# Chưa có (G7): theme tiếng Việt (cần image tùy biến), client argocd, grafana cho SSO. passwordBlacklist: SRS 1.7 bỏ.
+# Test: scripts/test_realm_commerce_hub.py (đăng ký, đăng nhập, token qua đúng endpoint người dùng gọi).
+# Compose (platform/compose) áp CHÍNH file này; biến $(env:...) của nó khai ở .env.example của compose.
 # Realm master KHÔNG quản lý ở đây (lý do: docs/runbooks/keycloak-admin.md mục "Realm master và keycloak-config-cli").
 realm: commerce-hub
 enabled: true
@@ -19,14 +21,22 @@ displayName: commerce-hub
 # HTTPS bắt buộc với mọi request không đến từ địa chỉ riêng. Request qua edge mang X-Forwarded-Proto: https.
 sslRequired: external
 
-# --- Đăng nhập ---------------------------------------------------------------------------------------------------------
-# Account đăng nhập bằng email (keycloak.md mục "Account, Workspace và vai trò"). Đăng ký: G1. Không có quên mật khẩu (SRS 1.5).
+# --- Đăng nhập, đăng ký (F1.1a, F1.1b) ----------------------------------------------------------------------------------
+# Account đăng nhập bằng email (keycloak.md mục "Account, Workspace và vai trò"). Không có quên mật khẩu (SRS 1.5): Platform
+# Admin đặt mật khẩu tạm (runbook keycloak-admin.md mục "Platform Admin").
 loginWithEmailAllowed: true
+# BR-01: email duy nhất. Keycloak hạ chữ thường email trước khi lưu và so (khác hoa thường vẫn trùng); khoảng trắng hai
+# đầu: xem ô email ở khối userProfile.
 duplicateEmailsAllowed: false
-registrationAllowed: false
+# Trang đăng ký của Keycloak, seller-web mở thẳng bằng prompt=create. Theme gốc (theme tiếng Việt: G7).
+registrationAllowed: true
+# Username = email: form đăng ký chỉ có email và mật khẩu (story 7), không có ô username riêng.
+registrationEmailAsUsername: true
 resetPasswordAllowed: false
-# Tắt: SRS 1.5 bỏ xác minh email (F1.1a), Keycloak không gửi email.
+# Tắt: SRS 1.5 bỏ xác minh email (F1.1a), Keycloak không gửi email. Đăng ký xong vào được ngay.
 verifyEmail: false
+# F1.1a: tối thiểu 10 ký tự. passwordBlacklist: SRS 1.7 bỏ (cần file trong image tùy biến); xét lại nếu G7 làm image đó.
+passwordPolicy: length(10)
 
 # --- Token và phiên (keycloak.md mục "Token, phiên, brute force") -----------------------------------------------------
 # 5 phút: giới hạn thời gian một access token bị lộ còn dùng được. Thu hồi quyền nhanh đi đường Member (ADR-0008).
@@ -67,11 +77,130 @@ adminEventsEnabled: true
 adminEventsDetailsEnabled: false
 attributes:
   adminEventsExpiration: "604800"
+  # Không phải cờ bật tính năng (Keycloak 24+ luôn có user profile): keycloak-config-cli chỉ áp khối userProfile bên dưới
+  # khi có attribute này (UserProfileImportService.java 6.6.0), thiếu thì bỏ qua cả khối.
+  userProfileEnabled: "true"
+
+# --- User profile: Account chỉ có email (story 7) -----------------------------------------------------------------------
+# Công cụ PUT nguyên cấu hình này (thay toàn bộ), nên phải khai đủ username và email. Bỏ firstName, lastName (mặc định bắt
+# buộc khi đăng ký): SRS F1.1a chỉ có email và mật khẩu, không service nào đọc tên từ token. Thuộc tính không khai
+# (unmanaged) giữ mặc định Disabled: user không tự thêm được thuộc tính lạ.
+userProfile:
+  attributes:
+    - name: username
+      displayName: "${username}"
+      validations:
+        length:
+          min: 3
+          max: 255
+        username-prohibited-characters: {}
+        up-username-not-idn-homograph: {}
+      permissions:
+        view: [admin, user]
+        edit: [admin, user]
+      multivalued: false
+    - name: email
+      displayName: "${email}"
+      # BR-01 "bỏ khoảng trắng hai đầu": Keycloak hạ chữ thường email nhưng KHÔNG cắt khoảng trắng; "an@shop.vn " gửi thẳng
+      # tới server bị từ chối là "Invalid email address" (đo 2026-12-09), nên không tạo được Account trùng nhưng sai thông
+      # báo của AC F1.1a. html5-email làm ô thành <input type="email">, mà trình duyệt bỏ khoảng trắng hai đầu của loại ô
+      # này trước khi gửi (HTML Living Standard, value sanitization của type=email), nên người dùng thấy thông báo trùng
+      # ("This email is already associated with an existing account", 26.8.2). Mặc định của Keycloak là type="text".
+      annotations:
+        inputType: html5-email
+      validations:
+        email: {}
+        length:
+          max: 255
+      required:
+        roles: [user]
+      permissions:
+        view: [admin, user]
+        edit: [admin, user]
+      multivalued: false
+  groups:
+    - name: user-metadata
+      displayHeader: User metadata
+      displayDescription: Attributes, which refer to user metadata
 
 # --- Email: Keycloak không gửi email (SRS 1.5, 2026-11-29) --------------------------------------------------------------
 # Không xác minh email, không quên mật khẩu; Mailpit không cài. Khai map rỗng thay vì xóa khối: trường không khai thì
 # keycloak-config-cli giữ giá trị đang có trên server, nên phải khai rỗng để gỡ cấu hình SMTP cũ (G0-11 trỏ Mailpit).
 smtpServer: {}
+
+# --- Platform Admin: role và OTP bắt buộc ----------------------------------------------------------------------------------
+# SRS chương PA: Platform Admin dùng tài khoản riêng, không tạo qua trang đăng ký; GLOSSARY: không là Member. Tài khoản tạo
+# tay rồi gán role (runbook keycloak-admin.md mục "Platform Admin").
+roles:
+  realm:
+    - name: platform-admin
+      description: Platform Admin (GLOSSARY). Bắt buộc OTP khi đăng nhập (flow browser-commerce-hub). Chỉ vào token của admin-web.
+
+# OTP bắt buộc theo role, đặt ở browser flow của cả realm chứ không ở flow riêng của client admin-web: các client trong
+# realm dùng chung phiên SSO, nên nếu chỉ admin-web đòi OTP thì Platform Admin đăng nhập qua seller-web (chỉ mật khẩu) rồi mở
+# admin-web là vào bằng cookie, không qua OTP. Chưa cài OTP thì OTP Form bắt cài (required action CONFIGURE_TOTP) trước khi
+# vào. Required action giữ mặc định của Keycloak (CONFIGURE_TOTP, UPDATE_PASSWORD bật; TERMS_AND_CONDITIONS tắt) và KHÔNG
+# khai ở đây: keycloak-config-cli quản lý trọn requiredActions, khai một phần là phải chép cả danh sách mặc định (MANAGED.md).
+# Flow riêng thay vì sửa flow built-in "browser": built-in không xóa được và công cụ không theo dõi được thay đổi trên nó.
+# Bỏ so với "browser" mặc định: Kerberos, Identity Provider Redirector, Organization (không dùng IdP ngoài, Organizations
+# tắt, keycloak.md), và OTP tùy chọn cho người đã tự cài: nhà bán không có chỗ cài OTP (account-console tắt, khối Client).
+# Mọi đường lấy token của người dùng phải đi qua flow này: client nào bật password grant là vòng được OTP (admin-cli tắt).
+browserFlow: browser-commerce-hub
+authenticationFlows:
+  - alias: browser-commerce-hub
+    description: Cookie, hoặc mật khẩu rồi OTP nếu là platform-admin
+    providerId: basic-flow
+    topLevel: true
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: auth-cookie
+        requirement: ALTERNATIVE
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - flowAlias: browser-commerce-hub forms
+        requirement: ALTERNATIVE
+        priority: 20
+        authenticatorFlow: true
+        userSetupAllowed: false
+  - alias: browser-commerce-hub forms
+    description: Mật khẩu, rồi OTP cho platform-admin
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: auth-username-password-form
+        requirement: REQUIRED
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - flowAlias: browser-commerce-hub platform-admin otp
+        requirement: CONDITIONAL
+        priority: 20
+        authenticatorFlow: true
+        userSetupAllowed: false
+  - alias: browser-commerce-hub platform-admin otp
+    description: OTP bắt buộc khi user có role platform-admin
+    providerId: basic-flow
+    topLevel: false
+    builtIn: false
+    authenticationExecutions:
+      - authenticator: conditional-user-role
+        authenticatorConfig: platform-admin-role
+        requirement: REQUIRED
+        priority: 10
+        authenticatorFlow: false
+        userSetupAllowed: false
+      - authenticator: auth-otp-form
+        requirement: REQUIRED
+        priority: 20
+        authenticatorFlow: false
+        userSetupAllowed: false
+authenticatorConfig:
+  - alias: platform-admin-role
+    config:
+      condUserRole: platform-admin
+      negate: "false"
 
 # --- Group ---------------------------------------------------------------------------------------------------------------
 # Người vận hành lab (spec G0 mục Keycloak). G7: client argocd, grafana map group này sang quyền admin của Argo CD và
@@ -82,6 +211,21 @@ groups:
 
 # --- Client --------------------------------------------------------------------------------------------------------------
 clients:
+  # Ba client Keycloak tự tạo cùng realm, tắt hẳn (G1-08). Chỉ khai trường muốn đổi; công cụ không tạo chúng nên không bao
+  # giờ xóa (remote state). Tắt thay vì xóa: Keycloak cần chúng tồn tại (role manage-account của client account).
+  # - account, account-console: trang tài khoản /realms/commerce-hub/account. Ở đó nhà bán tự đổi email (workspace chỉ chép
+  #   email lúc tạo Account, G1-02, nên hai bên lệch) và tự cài OTP mà browser-commerce-hub không hỏi tới (tưởng được bảo
+  #   vệ mà không). Đổi mật khẩu đi đường kc_action=UPDATE_PASSWORD từ seller-web, không cần trang này.
+  - clientId: account
+    enabled: false
+  - clientId: account-console
+    enabled: false
+  # - admin-cli của realm commerce-hub: public client bật password grant, lấy token không qua browser flow nên vòng được OTP
+  #   của platform-admin (fullScopeAllowed mặc định true: token có role). Không ai dùng: kcadm và keycloak-config-cli đăng
+  #   nhập vào realm master.
+  - clientId: admin-cli
+    enabled: false
+
   # Client test cho smoke test (repo e2e) và k6: lấy access token mà không cần tài khoản người dùng (story 29).
   # Confidential, chỉ bật client credentials (service account). Secret: SealedSecret realm-commerce-hub, cũng là secret
   # của repo e2e (ticket 31).
@@ -122,3 +266,128 @@ clients:
           access.token.claim: "true"
           id.token.claim: "false"
           introspection.token.claim: "true"
+
+  # BFF của seller-web (ADR-0011, ticket G1-11): phần server của Next.js là confidential client, chỉ Authorization Code có
+  # PKCE S256. Secret: SealedSecret realm-commerce-hub (lab), .env (compose); seller-web dùng cùng secret (ticket G1-12).
+  # URL đổi theo môi trường nên lấy từ biến của Job/compose: SELLER_WEB_URL (lab https://app.lab.internal),
+  # SELLER_WEB_BACKCHANNEL_LOGOUT_URL (địa chỉ Keycloak gọi tới được: Service trong cụm, host.docker.internal trên Mac).
+  - clientId: seller-web
+    name: seller-web (BFF)
+    enabled: true
+    protocol: openid-connect
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    secret: $(env:SELLER_WEB_CLIENT_SECRET)
+    standardFlowEnabled: true
+    # keycloak.md: tắt Implicit và Direct Access Grants cho mọi client (RFC 9700).
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    rootUrl: $(env:SELLER_WEB_URL)
+    # Chính xác, không wildcard: callback đăng nhập (cả khi quay về từ kc_action=UPDATE_PASSWORD).
+    redirectUris:
+      - $(env:SELLER_WEB_URL)/auth/callback
+    # BFF gọi token endpoint từ server, trình duyệt không gọi Keycloak bằng XHR: không cần CORS.
+    webOrigins: []
+    # Front channel tắt: bật thì Keycloak bỏ qua URL backchannel (keycloak.md mục "Client OIDC").
+    frontchannelLogout: false
+    fullScopeAllowed: false
+    attributes:
+      # PKCE bắt buộc theo client (thiếu code_challenge thì Keycloak trả invalid_request). Lệch keycloak.md (client policy
+      # pkce-enforcer cho cả realm): mức tối thiểu, G1 chỉ một client web đang bật (admin-web khai sẵn, tắt, cùng
+      # attribute). Chuyển sang client policy khi bật admin-web, để client web mới không thể quên PKCE.
+      pkce.code.challenge.method: S256
+      # Story 16: đăng xuất ở seller-web gọi end_session của Keycloak rồi quay về trang chủ.
+      post.logout.redirect.uris: $(env:SELLER_WEB_URL)/
+      backchannel.logout.url: $(env:SELLER_WEB_BACKCHANNEL_LOGOUT_URL)
+      # logout_token có sid, BFF xóa đúng phiên (F1.1b: đổi mật khẩu đăng xuất phiên khác).
+      backchannel.logout.session.required: "true"
+      backchannel.logout.revoke.offline.tokens: "false"
+    # basic (sub, auth_time, sid), email (email cho workspace, G1-02). Bỏ profile (không còn tên), roles (thêm aud "account"),
+    # web-origins (không CORS), acr. Không offline_access, kể cả optional: offline token sống qua đăng xuất (keycloak.md).
+    defaultClientScopes:
+      - basic
+      - email
+    optionalClientScopes: []
+    protocolMappers:
+      - name: audience-commerce-hub-api
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.custom.audience: commerce-hub-api
+          access.token.claim: "true"
+          id.token.claim: "false"
+          introspection.token.claim: "true"
+
+  # Service account của catalog: gọi "Đặt số tồn" của inventory khi tạo Master SKU hàng loạt có lấy tồn từ sàn (story 110,
+  # ticket G1-37). Cùng mẫu smoke-test. inventory nhận ra service account bằng azp=catalog. Secret: SealedSecret
+  # realm-commerce-hub (lab), .env (compose); catalog dùng cùng secret (ticket G1-39).
+  - clientId: catalog
+    name: catalog (service account)
+    enabled: true
+    protocol: openid-connect
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    secret: $(env:CATALOG_CLIENT_SECRET)
+    serviceAccountsEnabled: true
+    standardFlowEnabled: false
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    frontchannelLogout: false
+    fullScopeAllowed: false
+    attributes:
+      client_credentials.use_refresh_token: "false"
+    defaultClientScopes:
+      - basic
+      - service_account
+    optionalClientScopes: []
+    protocolMappers:
+      - name: audience-commerce-hub-api
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.custom.audience: commerce-hub-api
+          access.token.claim: "true"
+          id.token.claim: "false"
+          introspection.token.claim: "true"
+
+  # Ứng dụng của Platform Admin (PA-*): khai sẵn, chưa có ứng dụng nên tắt, không redirect URI, không secret (Keycloak tự
+  # sinh; đặt secret qua SealedSecret khi có ứng dụng). Token của nó là nơi duy nhất có role platform-admin: scope mapping
+  # bên dưới, fullScopeAllowed=false, scope roles để role vào realm_access.
+  - clientId: admin-web
+    name: admin-web (BFF, chưa có ứng dụng)
+    enabled: false
+    protocol: openid-connect
+    publicClient: false
+    clientAuthenticatorType: client-secret
+    standardFlowEnabled: true
+    implicitFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: false
+    redirectUris: []
+    webOrigins: []
+    frontchannelLogout: false
+    fullScopeAllowed: false
+    attributes:
+      pkce.code.challenge.method: S256
+      backchannel.logout.session.required: "true"
+    defaultClientScopes:
+      - basic
+      - email
+      - roles
+    optionalClientScopes: []
+    protocolMappers:
+      - name: audience-commerce-hub-api
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config:
+          included.custom.audience: commerce-hub-api
+          access.token.claim: "true"
+          id.token.claim: "false"
+          introspection.token.claim: "true"
+
+# Role realm được vào token của client nào (fullScopeAllowed=false ở mọi client): platform-admin chỉ ở admin-web.
+scopeMappings:
+  - client: admin-web
+    roles:
+      - platform-admin

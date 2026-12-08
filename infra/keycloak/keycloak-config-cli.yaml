@@ -95,8 +95,18 @@ spec:
               value: "true"
             - name: IMPORT_VALIDATE
               value: "true"
+            # URL của seller-web thay vào file realm (client seller-web, G1-08). Không bí mật nên khai ở đây, không trong
+            # SealedSecret. Compose khai giá trị của Mac (platform/compose/.env.example).
+            # Redirect URI <URL>/auth/callback đi qua edge (HTTPRoute app.lab.internal của seller-web, ticket G1-12).
+            - name: SELLER_WEB_URL
+              value: https://app.lab.internal
+            # Keycloak gọi thẳng Service seller-web trong cụm (keycloak.md mục "Client OIDC"), không vòng qua edge.
+            # Cổng 3000 (mặc định của Next.js) là GIẢ ĐỊNH cho G1-12: values của seller-web phải khai ports.http: 3000 (chart
+            # app mặc định 8080), hoặc đổi URL này cùng commit. Sai cổng thì backchannel logout lỗi, Keycloak chỉ ghi log.
+            - name: SELLER_WEB_BACKCHANNEL_LOGOUT_URL
+              value: http://seller-web.seller-web.svc:3000/auth/backchannel-logout
           envFrom:
-            # Secret được thay vào file realm: SMOKE_TEST_CLIENT_SECRET.
+            # Secret được thay vào file realm: SMOKE_TEST_CLIENT_SECRET, SELLER_WEB_CLIENT_SECRET, CATALOG_CLIENT_SECRET.
             - secretRef:
                 name: realm-commerce-hub
           resources:
