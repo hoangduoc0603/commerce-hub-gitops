@@ -1,0 +1,100 @@
+# Values lab của workspace cho chart app 0.4.0 (platform/charts/app, mô tả từng key ở values.yaml của chart). G1-06.
+# ApplicationSet services-lab sinh app svc-workspace từ file này (apps/lab/services.yaml). Namespace workspace: infra/namespaces/.
+# Database và role: infra/pg-main/workspace.yaml. Topic workspace.members: infra/kafka/topics/workspace.yaml.
+# image.digest và image.tag ghi tay ở G1-06 (image của commit 0a60664, ticket G1-07: CI run 48104147249). Job update-gitops
+# của workspace (chưa có, thêm vào ci.yml của service) sẽ sửa hai dòng này; đừng đổi cấu trúc hai key mà job đó tìm.
+image:
+  repository: ghcr.io/hoangduoc0603/commerce-hub-workspace
+  digest: sha256:9424fae4c7b28ee4716ab1367d7254610227a88e9ceaf9bbbd405c4615c582d7
+  tag: "0a60664b55cf5fa6df6104d3af05aed42e3443df"
+
+# Lab chạy 1 replica cho mọi service (ADR-0004).
+replicaCount: 1
+
+resources:
+  requests:
+    cpu: 250m
+    # Bằng limit (chart tự đặt). Ngân sách G1: 512 Mi mỗi service (spec G1 mục "gitops và lab", ADR-0004).
+    memory: 512Mi
+
+jvm:
+  # 50 (heap tối đa 256Mi trong 512Mi), chép từ hello (G0-34): hello đo phần ngoài heap ~227Mi, 256 + 227 = 483Mi < limit.
+  # workspace có thêm Hibernate và kafka-clients nên ngoài heap lớn hơn hello: đo NMT lần đầu lên lab (G1-06, mục Kết quả
+  # của ticket); vượt 256Mi thì nâng limit, không hạ heap dưới 256Mi.
+  maxRAMPercentage: 50
+
+env:
+  # Không có application-lab.yaml; profile chỉ để log và actuator cho thấy môi trường, như hello.
+  SPRING_PROFILES_ACTIVE: "lab"
+  # Runtime nối qua Pooler PgBouncer transaction (pg-main-pooler-rw), role workspace_app chỉ có DML. RLS vẫn đúng qua
+  # transaction pooling vì hook dùng set_config(..., true) theo transaction (G1-03, ADR-0010).
+  # sslmode=require: mã hóa, KHÔNG kiểm chứng chỉ server; lệch chuẩn có chủ đích, verify-full ở G7 (như hello, ticket 27 Q4).
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://pg-main-pooler-rw.postgres.svc:5432/workspace?sslmode=require"
+  # Resource server: phải có, thiếu thì app dừng lúc khởi động (không có JwtDecoder; application.yaml cố ý không đặt).
+  # Tên biến theo relaxed binding của Boot: bỏ dấu "-" (jwk-set-uri → JWKSETURI).
+  # issuer: chép đúng trường issuer của discovery; JwtIssuerValidator so chuỗi chính xác, thừa "/" cuối là mọi token 401.
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: "https://auth.lab.internal/realms/commerce-hub"
+  # JWKS đi qua Gateway edge bằng HTTPS (truststore của chart), như hello (Q1 ticket G0-29).
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: "https://auth.lab.internal/realms/commerce-hub/protocol/openid-connect/certs"
+  # Bootstrap của cụm Kafka main (G1-01): listener plain 9092, không TLS, không xác thực (lệch có chủ đích tới G7, kafka.md).
+  # Thiếu biến này thì client dùng mặc định localhost:9092: app vẫn lên (producer chỉ nối ở lần send đầu) nhưng mọi
+  # MemberChanged gửi lỗi sau max.block.ms (60 s), nên đặt sẵn từ G1-06 (ticket G1-07 chỉ cần push image).
+  # Chỉ là điểm vào: client hỏi metadata rồi nối thẳng từng broker (main-dual-role-N.main-kafka-brokers.kafka.svc).
+  SPRING_KAFKA_BOOTSTRAPSERVERS: "main-kafka-bootstrap.kafka.svc:9092"
+  # Span qua OTLP HTTP tới Collector cùng node (G0-30, observability.md). Thiếu biến này thì span không đi đâu và không có log báo.
+  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: "http://otel-collector.observability.svc:4318/v1/traces"
+
+# Không httpRoute: workspace là ClusterIP, chỉ gateway gọi tới (spec G1 mục "Triển khai"; namespace không có nhãn route).
+
+# Prometheus scrape /actuator/prometheus trên cổng management (chart app 0.4.0). Dashboard "Service overview" tự có
+# service=workspace từ target này.
+serviceMonitor:
+  enabled: true
+
+# Thêm vào OTEL_RESOURCE_ATTRIBUTES của pod; service.version chart tự lấy từ image.tag.
+otel:
+  resourceAttributes:
+    deployment.environment.name: "lab"
+
+# Tăng 1 trong cùng commit đổi sealedSecrets (chart app: annotation pod, để pod đọc Secret mới).
+secretRevision: 1
+
+# Bản sao mật khẩu hai role của workspace. KHÔNG sửa tay. Sinh 2026-12-08 (G1-06) cùng lúc với
+# infra/pg-main/pg-main-workspace-*.sealedsecret.yaml: một mật khẩu, seal hai lần qua tee (runbook pg-main-them-service.md
+# mục "Đổi mật khẩu"). Tên phải giữ nguyên: scope strict gắn tên và namespace workspace vào bản mã.
+sealedSecrets:
+  workspace-db-app:
+    type: kubernetes.io/basic-auth
+    encryptedData:
+      password: AgAindRB1LpE52LZHX/C/RSyI42BhzqwRTbnX0L6knkGYS900J//a82/Wad6P7cm/SIFBMz1iX9m2jd6Pim8L4BQcTbnV2ZDnTL7Jv3pijNZGx/wWTrHiqao4uG9uW8jJBYdzG6RP/sQJtf4FL7A83lrgYro37oJrs3XgnXrS24b8peQd6jbmo25uu6IQyuxe8kkqULOkbmzR8LIJCTMqUFD6Lt8A7BtsmLxppCco8U/m2j8z+viBOdmPNwAPT6DZIj0jEUNePW1NXnIqmqmjpliKgLkQmyXt6of0YDH/EC/WwxLZrBPhtSgMhxSmeNrSouXzE8BrdyZQjX8xyhtHB4Rfp0WHoYySRU3MhYs1SLYlkoxX8Gj/jkvF18yBZSy4ufZqu2iqQVjWPdMUimSDIA94KpgcdFgFadyCvnMDXxMD1cUOd4Nd9gI2BGlaCE78HwWBBkpe4yK0HJXCQFG/ynQgtGTUz7UjYgFf9awuOOkS5+s1ntXftAncnkkvmWct1ulRm2moIqxEtIGdS6CbX0tojU9r1oaWkN9zGsE3gkt53U7QQ9h6dKfGml+occMsv1CAPA/h/4poL8JHND9MF7yZkdHuQEi25jJksVo5A8WRVnVW4a+mqXyx+dha2IwXU7E1PVubI2F4IJqo8+R8EqhaMjAos++WwBnoDQe/orwAKmr+WWwkTTbycnp46eh9ILZLI72DDDegCaOfbtUNjfkk/1OcqbSO3QIaLarEllwei6SqlpXs7ey7SqqhqIYrDzsjmQHeL0doES1gJpON225
+      username: AgA+P81ElqbKVeRUc2U2LTz8syCj+K6onmUccitLvomgHyNn4PQWXgTHbZ8/fLqUVL1yZn/Q3KOOO/yzAnl49NuHC49RL22cNayqv6ntsCa3n+DaWR5Sj46VqbI5qARFhBDgwNa/KK3LtneHQPir1LlB4ag/9OVRBOzPj1QJbyNDTUY+XbrPU0VSIHp4dTj2uHPvmxLOD5m6KBOLO8wHlgFGm6IFvB16CG/qWfavsuFidBIhBJsUUW6Nf7uuom9W2bcXKtARn7vOeXtCFEqxn7MJEwFeq2lCAbM8w9tFhj60LEOCEhhKFW3h1vFHK/q3H6Jjjb5Enjcafoh9SjfGGEwJCDNlC7YsPh9BWvfmO/7pTeed52n/MBGw5D602QISDMErbH+zPIVutJOjVkUBxQ400Z3zH9xFezw9FwnKpkDo0LUHkWzjBgdakk84U5E95/caxAU87S1IpTsOQvKMCktTgMvYKx+lcG+H8zideMCC5MoVQrt4xdFQrUuZoW1cT8Q4LFOQ7tc58ezdN+Zl0dFZHZ8/yw3RFtqLClE9xba3Nz9om5ieHJGvt+sUBz7oCtfrLlouVEScR8XZrvuPO3Clpro8L+phiu1GvE3ETJgJBHwtTdsoJ601vs3tki1gyTnOpEsJasWv0PhyBu+hzaDysshreJ5ARTmWV7nFSF0hp2lFWCPIragICLvzqgurDgf5dakWM/p9NpOOtWUi
+  # Hook PreSync wave -1: phải có trước Job migrate. Sync thành công thì bị xóa, credential migrate chỉ sống lúc sync.
+  workspace-db-migrator:
+    type: kubernetes.io/basic-auth
+    preSync: true
+    encryptedData:
+      password: AgBJWb5vczGlTJ3lvQMKfhdSakI8gS4pFjBvqCOdDHAjAmbrySYMEsbus5qow+8QXmxQXHqpi22wWnRGGi3OgKs2CXADVZT7Dwu/5Vy3jhb5186tk9KXMtA4FjZ0vsQLaYtE4rrUsE1sxgwL5pPAN9RzjKr5k0zfexMiqpZVpHqC1Zg1lxnPD/HMZUhhSytbkQI6wbALBwnMGLT3HIx1Pl05gdr5EaT7WW90TejGUTB3LYf8vR0fBrhua3aPNGtckExBz85ziWbAMkHLIDgXQ8WV/fYrDaJt1DTJofKTLIf9rRH0GjqSVjBCDyAwrebenvfubhwECWN4di2U8R8bbmxxp1wXer1JDtilNDHZkExH5I9nEiKXBEvpDAK/zOP/eilkwbMSNBzZwmDBMDcEvIPr3A7nBeCkc+N49YIYsupgIKA9kXAbnELYMSoi3pUPVFWOlTevKJPKuTLm4OUJPlVLfaBI6ZTEeEBItptS8o7CEzIB6um2FHsG1zBlSD4MaBgwlZX+Hf22N9ILRdHbrMHCt0YkBRIt/auQeYk5xCg1zqTKiJq0EgG+UrS+24c/RzYSweweIdWUHVVKtcr+rNIRF/LP8tKBfazBPqqjQqF5q0AvZCXmSsTfYPWY7C8haoQp4L/3OV9DLuGI84fSwQdfyqp0Xo9zSeo6n7vDZ0LidbLLW3VjJSvxUQJ5oMPY0veFXoxPZl7j3nZJlISNTQIcIe9zBA/cwD8gbRI8jsZG+3e/6TPDcXUPr9wEistu1jWqN8USOeQUIA96x3kdX0pR
+      username: AgC3JoZacxjY2onp83d+r/sm0aatqbe5nLere3Pgk11lN+/pmdQWJGtFziCZT2KNS1oqe8dCnSNjMKjEgopR5f54WndncJkpRQ03XOJur0PB5Sq35iKbKNO4H1IeUObI8HI+c2XksRu5a0aYVYWmVXPpQTRro4gWCRrXsF3ThOE5lZ/CBjnd/J0ljXfSyJjnM9+Ox6xYMLa4IBvzIeO8MJhaBQNtxEfPjP308186Dhvhz9gJ8Swdeznys4DpKfZXAzk7fcB6V1iYAkX2RBYm2CBGjgFMB3ndPj5hgoXQqriwkqb2f7DuIsyHPUGqINaAdM5F+POWj7Rkc8BhKWbb7EeLMTYYZC1PKFVGydN2VyWe4NYobzLvo5/o0//gFVAqKCwI86BruxypJL2CPMS289ktGAI7E+YRImGIrkqkMuq0UoKrZQIa2htlkU8GUIc2lDSCU2D5B+IWHb1IyOdv0wat2JpQyik732HBXzFLp6vAKob7GgdMEXHeMt2T7I+M2am54hyBuK0wTzE0e7zJrxHe0R9GUXitTafjk9pVuvbkSgHZ2OUcoe09Vgpa/rqlJa5TaL31clONwnQb+bjBWg+ffHxDZyN8VwFA0TE9Su2q/X5H5rhd3s1c/098OSDlnCUUJ7bAXY0zsxGFpWpFZWMPR2gWlQbEuA2D3fnw+9M78+9YN2MMCYnx9LlpUYYdChV/PtlEVw+/g8vLR7ZGJOawNv8=
+
+secretEnv:
+  SPRING_DATASOURCE_USERNAME:
+    secret: workspace-db-app
+    key: username
+  SPRING_DATASOURCE_PASSWORD:
+    secret: workspace-db-app
+    key: password
+
+# Job migrate PreSync (chart app 0.3.0+): cùng image digest, profile migrate (application-migrate.yaml của service, G1-02
+# bước 7). Job lỗi thì sync dừng, Deployment giữ bản cũ.
+migration:
+  enabled: true
+  env:
+    # Nối THẲNG primary, không qua Pooler: Flyway cần advisory lock cấp session và SET ROLE (db-migration.md).
+    SPRING_FLYWAY_URL: "jdbc:postgresql://pg-main-rw.postgres.svc:5432/workspace?sslmode=require"
+  secretEnv:
+    SPRING_FLYWAY_USER:
+      secret: workspace-db-migrator
+      key: username
+    SPRING_FLYWAY_PASSWORD:
+      secret: workspace-db-migrator
+      key: password

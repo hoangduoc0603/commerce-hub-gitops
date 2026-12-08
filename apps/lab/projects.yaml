@@ -94,8 +94,6 @@ spec:
   # Thêm service: thêm namespace ở đây trong cùng commit thêm infra/namespaces/<svc>.yaml (G0-22).
   destinations:
     - server: https://kubernetes.default.svc
-      namespace: hello
-    - server: https://kubernetes.default.svc
       namespace: workspace
   clusterResourceWhitelist: []
   namespaceResourceBlacklist:
