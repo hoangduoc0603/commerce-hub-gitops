@@ -1,9 +1,9 @@
 # Database keycloak và role keycloak trên pg-main (G0-08 bước 7, quyết định C). Database thứ ba của cụm (sau app của
-# bootstrap và hello), thêm trong đúng một commit cùng SealedSecret pg-main-keycloak và dòng pg_hba trên Cluster.
+# bootstrap và hello; hello gỡ ở G1-06), thêm trong đúng một commit cùng SealedSecret pg-main-keycloak và dòng pg_hba trên Cluster.
 # Runbook: docs/runbooks/pg-main-them-service.md. Chuẩn: docs/standards/postgres-cnpg.md, docs/standards/keycloak.md
 # mục "Database". ADR-0003.
 #
-# Khác mẫu service (hello.yaml): một role LOGIN duy nhất, sở hữu database.
+# Khác mẫu service (workspace.yaml): một role LOGIN duy nhất, sở hữu database.
 # - Keycloak tự migrate schema lúc khởi động/nâng cấp bằng chính thông tin DB của nó, nên role runtime phải có DDL;
 #   tách _migrator/_app thì mỗi lần nâng cấp phải xuất SQL chạy tay.
 # - Không dùng RLS nên không có _lookup, không BYPASSRLS (tiêu chí D).
@@ -16,7 +16,7 @@ kind: DatabaseRole
 metadata:
   name: keycloak
   annotations:
-    # Sau SealedSecret (1) vì đọc passwordSecret; cùng quy ước "role LOGIN ở wave 2" với hello.yaml.
+    # Sau SealedSecret (1) vì đọc passwordSecret; cùng quy ước "role LOGIN ở wave 2" với workspace.yaml.
     argocd.argoproj.io/sync-wave: "2"
 spec:
   cluster:

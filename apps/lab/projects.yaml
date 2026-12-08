@@ -95,6 +95,8 @@ spec:
   destinations:
     - server: https://kubernetes.default.svc
       namespace: hello
+    - server: https://kubernetes.default.svc
+      namespace: workspace
   clusterResourceWhitelist: []
   namespaceResourceBlacklist:
     # Hàng rào của namespace do platform đặt; service không tự nới.

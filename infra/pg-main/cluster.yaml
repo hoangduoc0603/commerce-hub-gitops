@@ -47,7 +47,8 @@ spec:
     # chỉ reload, không restart pod.
     # Docs: https://cloudnative-pg.io/docs/1.30/postgresql_conf/, https://www.postgresql.org/docs/18/auth-pg-hba-conf.html
     pg_hba:
-      - hostssl hello hello_migrator,hello_app all scram-sha-256
+      # hello gỡ ở G1-06: bỏ dòng của nó là role hello_* (còn trong PostgreSQL vì retain) không đăng nhập được nữa.
+      - hostssl workspace workspace_migrator,workspace_app all scram-sha-256
       - hostssl keycloak keycloak all scram-sha-256
       - host all all all reject
 

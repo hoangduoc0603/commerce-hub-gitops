@@ -1,0 +1,46 @@
+# Topic của service workspace (G1-06). Producer duy nhất: workspace (MemberChanged, ticket G1-07); consumer: bản sao Member
+# trong bộ nhớ của mọi service (ADR-0008), tự gán mọi partition, không consumer group, đọc từ offset 0 mỗi lần khởi động.
+# Chuẩn: docs/standards/kafka.md mục "Topic, partition, retention", "Quản lý topic và user bằng GitOps". Bảng topic: arc42 8.5.
+# API: https://strimzi.io/docs/operators/latest/deploying#con-application-topic-handling-str
+#
+# Vì sao KafkaTopic của service nằm ở app kafka (project platform), không ở envs/lab/<svc>/ (G1-06, câu hỏi để lại từ G1-01):
+# - Topic Operator chỉ theo dõi namespace kafka, mà project commerce chỉ deploy vào namespace của service.
+# - Mở namespace kafka cho project commerce thì mọi app svc-* tạo được mọi Kind trong đó (KafkaNodePool, KafkaUser, Kafka
+#   Connect): allow-list Kind của AppProject áp cho cả project, không theo từng namespace đích.
+# - envs/ là nơi CI của service ghi (job update-gitops); file trong app platform thì chỉ người có quyền push infra/ sửa được
+#   cấu hình topic (partition, retention), giống database và role ở infra/pg-main/<svc>.yaml.
+# "Cùng chỗ với service" (spec G1) hiểu là: cùng ticket và cùng tên service với infra/pg-main/<svc>.yaml. Compose trên Mac
+# (platform/compose/kafka/plan-topics.sh) đọc mọi KafkaTopic trong repo này, nên lab và Mac vẫn chung một nguồn.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  # Tên hợp lệ cho cả Kafka và Kubernetes (chấm được phép trong tên object), nên không cần spec.topicName.
+  name: workspace.members
+  labels:
+    # Topic Operator chỉ nhận KafkaTopic có nhãn trỏ đúng cụm.
+    strimzi.io/cluster: main
+  annotations:
+    # Như CR Kafka: topic giữ dữ liệu. Prune=false: commit lỡ làm file biến mất không xóa CR. Delete=false: xóa app kafka không
+    # kéo theo. Broker còn chặn xóa topic (delete.topic.enable: false); xóa thật theo thủ tục trong kafka.md.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  # 6 (mặc định của kafka.md). Chốt trước khi có dữ liệu: tăng về sau làm key workspaceId:accountId đổi partition, bản ghi cũ
+  # và mới của cùng Member nằm hai partition, compaction không còn giữ đúng "bản mới nhất theo key".
+  partitions: 6
+  # RF 3, cùng min ISR 2 bên dưới: mất một broker vẫn ghi được (acks=all) và không mất bản ghi đã ack.
+  replicas: 3
+  config:
+    # Trạng thái mới nhất theo key (Member của một Workspace), không theo thời gian: compaction giữ bản ghi cuối của mỗi key
+    # mãi mãi, nên service khởi động đọc từ đầu là dựng lại được đủ Member. Gỡ Member (G2) là tombstone (value null).
+    cleanup.policy: compact
+    # Bắt buộc ở từng topic: Kafka 4.1+ bật ELR thì giá trị mức broker bị bỏ qua (kafka.md). Chuỗi, không phải số: config
+    # của KafkaTopic là map tự do, Topic Operator chuyển nguyên giá trị.
+    min.insync.replicas: "2"
+    # Tombstone giữ ít nhất 1 ngày sau khi cleaner tới. Cũng là thời hạn để một consumer đọc từ offset 0 tới đầu log mà vẫn
+    # thấy mọi tombstone; bản sao Member đọc xong trong vài giây nên dư. Ghi tường minh dù bằng mặc định (Kafka 4.3:
+    # 86400000) để đọc file là thấy chính sách. https://kafka.apache.org/43/design/design/ (Log Compaction)
+    delete.retention.ms: "86400000"
+    # 0 (mặc định): bản ghi đủ điều kiện compaction ngay khi segment của nó đóng. Bản sao Member luôn đọc tới đầu log nên
+    # không cần thấy trạng thái trung gian; segment đang ghi không bao giờ bị compaction (segment.ms mặc định 7 ngày), nên
+    # thực tế bản ghi còn nguyên vài ngày để debug.
+    min.compaction.lag.ms: "0"

@@ -1,0 +1,17 @@
+# Namespace của service workspace (G1-06).
+# - Không có nhãn edge.lab.internal/routes: workspace là ClusterIP, chỉ gateway gọi tới (spec G1 mục "Triển khai"); từ G1
+#   chỉ seller-web, Keycloak, simulator ra ngoài qua edge. Thiếu nhãn thì HTTPRoute nào lỡ tạo ở đây cũng không được edge nhận.
+# - trust.lab.internal/inject: trust-manager chép ConfigMap lab-trust, lab-root vào đây; chart app mount bắt buộc, thiếu
+#   nhãn thì pod kẹt ContainerCreating (G0-22, bước 4). workspace cần nó để tải JWKS qua https://auth.lab.internal.
+# - Prune=false, Delete=false: commit lỡ xóa file hay xóa app namespaces không kéo theo namespace và mọi thứ bên trong.
+#   Gỡ service thật: xóa thư mục envs/lab/<svc>/ trước (ApplicationSet dọn workload), rồi xóa file này, rồi xóa namespace tay.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: workspace
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.37
+    trust.lab.internal/inject: "true"
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

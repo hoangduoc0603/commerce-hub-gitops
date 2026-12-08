@@ -3,8 +3,8 @@
 #
 # - Wave 7: sau operator Strimzi (6, CRD phải có trước).
 # - Project platform: KafkaTopic của service cũng phải nằm ở namespace kafka (Topic Operator chỉ theo dõi namespace của
-#   cụm), mà project commerce không deploy được vào đây. Cách đưa KafkaTopic của service lên lab chốt ở ticket gitops
-#   đầu tiên có topic (G1-06).
+#   cụm), mà project commerce không deploy được vào đây. Chốt ở G1-06: mỗi service một file infra/kafka/topics/<svc>.yaml
+#   trong app này (lý do ở đầu infra/kafka/topics/workspace.yaml).
 # - App có finalizer cascade như mọi child app, nhưng CR Kafka và KafkaNodePool mang Prune=false/Delete=false (xem
 #   infra/kafka/kafka.yaml), nên xóa app hay lỡ xóa file không kéo theo broker và dữ liệu. Cùng cách với pg-main.
 apiVersion: argoproj.io/v1alpha1
