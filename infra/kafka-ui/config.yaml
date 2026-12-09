@@ -1,0 +1,26 @@
+# Cấu hình Spring của Kafbat UI v1.5.1, nạp thêm qua SPRING_CONFIG_ADDITIONAL_LOCATION (deployment.yaml).
+# Khóa theo kafka.clusters[] của Kafbat: https://github.com/kafbat/kafka-ui (ClustersProperties, tra 2026-12-09).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-ui-config
+  namespace: kafka-ui
+data:
+  kafka-ui.yaml: |
+    auth:
+      # Form đăng nhập, user/mật khẩu lấy từ SPRING_SECURITY_USER_* (Secret kafka-ui-login). SSO Keycloak hoãn G7.
+      type: LOGIN_FORM
+    dynamic.config.enabled: false
+    kafka:
+      clusters:
+        - name: main
+          # Listener plain nội bộ, không TLS, không xác thực (kafka.md, lệch chuẩn có chủ đích ở G1).
+          bootstrapServers: main-kafka-bootstrap.kafka.svc:9092
+          # Listener không có ACL: UI ghi được thì xóa record, reset offset, gửi message vào mọi topic. readOnly chặn
+          # mọi request không phải GET tới API của cluster (405).
+          readOnly: true
+          masking:
+            # N11: không hiện PII người nhận của ChannelOrderSynced (tên, điện thoại, địa chỉ), kể cả ở DLT.
+            - type: REMOVE
+              fields: [ "recipient" ]
+              topicValuesPattern: "channel\\.orders.*"

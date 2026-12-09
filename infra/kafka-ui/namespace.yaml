@@ -1,0 +1,15 @@
+# Namespace riêng cho Kafbat UI, để gỡ sạch bằng cách xóa apps/lab/kafka-ui.yaml (app có finalizer cascade, namespace
+# KHÔNG mang Prune=false như observability hay kafka: ở đây không có dữ liệu cần giữ).
+# - restricted: pod chạy uid 100, không quyền gì thêm.
+# - edge.lab.internal/routes: cho HTTPRoute kafka-ui.lab.internal gắn vào listener https của Gateway edge.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kafka-ui
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.37
+    edge.lab.internal/routes: "true"
+  annotations:
+    # Trước SealedSecret (wave -1): namespace phải có trước mọi tài nguyên trong nó.
+    argocd.argoproj.io/sync-wave: "-2"

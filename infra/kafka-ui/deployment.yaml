@@ -1,0 +1,104 @@
+# Kafbat UI (bản fork đang bảo trì của provectus/kafka-ui) để xem topic, message, consumer group và lag của cụm main.
+# Công cụ tiện dụng, không thuộc đường chạy của service: gỡ bằng cách xóa apps/lab/kafka-ui.yaml khi cụm thiếu RAM.
+#
+# Tài nguyên (yêu cầu 2026-12-09: dùng ít): một replica, JVM Serial GC, heap tối đa 50% của limit 384 Mi. Node k8s-cp
+# lúc thêm đang dùng 84% RAM. Số đo thật ghi ở cuối file sau khi chạy trên lab.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kafka-ui
+  namespace: kafka-ui
+  labels:
+    app.kubernetes.io/name: kafka-ui
+spec:
+  replicas: 1
+  # Không cần giữ ReplicaSet cũ để rollback: rollback là revert commit.
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kafka-ui
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kafka-ui
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        # uid/gid của user kafkaui trong image (kiểm bằng `id kafkaui` trên đúng digest). Ghi số vì image khai USER bằng
+        # tên, kubelet không kiểm được runAsNonRoot với tên.
+        runAsUser: 100
+        runAsGroup: 101
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: kafka-ui
+          # v1.5.1 (2026-11-20, bản mới nhất lúc thêm). Ghim digest của image index (amd64 + arm64).
+          image: ghcr.io/kafbat/kafka-ui:v1.5.1@sha256:c0585fdfed6a9b8adedc3b0965113d4a84f292d61e58a2c7dcc603394defb7d1
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            # Image chạy `java ... $JAVA_OPTS -jar api.jar` (api/Dockerfile ở tag v1.5.1).
+            - name: JAVA_OPTS
+              value: >-
+                -XX:+UseSerialGC
+                -XX:MaxRAMPercentage=50
+                -XX:TieredStopAtLevel=1
+                -Xss512k
+            - name: SPRING_CONFIG_ADDITIONAL_LOCATION
+              value: /config/kafka-ui.yaml
+            - name: SPRING_SECURITY_USER_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: kafka-ui-login
+                  key: username
+            - name: SPRING_SECURITY_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kafka-ui-login
+                  key: password
+          resources:
+            requests:
+              cpu: 20m
+              memory: 320Mi
+            limits:
+              # Không giới hạn CPU: khởi động JVM cần CPU, lúc rảnh gần 0.
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ "ALL" ]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            # Netty và Spring ghi file tạm.
+            - name: tmp
+              mountPath: /tmp
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 5
+            # Tới 3 phút: JVM khởi động chậm khi CPU node bận.
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 20
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+      volumes:
+        - name: config
+          configMap:
+            name: kafka-ui-config
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

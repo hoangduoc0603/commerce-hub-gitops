@@ -1,0 +1,34 @@
+# Kafbat UI (read-only, có đăng nhập) cho cụm Kafka main: https://kafka-ui.lab.internal. Mã nguồn ở infra/kafka-ui/.
+# Thêm 2026-12-09 để xem topic, DLT và lag khi làm case (case 1: channel.orders.order-dlt, group order).
+#
+# - Wave 8: sau cụm Kafka (7) và edge (5).
+# - GỠ khi cụm thiếu RAM: xóa file này và commit. Finalizer cascade xóa mọi tài nguyên, kể cả namespace kafka-ui;
+#   không có dữ liệu cần giữ. Không đụng tới cụm Kafka.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kafka-ui
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "8"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/hoangduoc0603/commerce-hub-gitops.git
+    targetRevision: main
+    path: infra/kafka-ui
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kafka-ui
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
