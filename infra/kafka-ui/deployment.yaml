@@ -2,7 +2,8 @@
 # Công cụ tiện dụng, không thuộc đường chạy của service: gỡ bằng cách xóa apps/lab/kafka-ui.yaml khi cụm thiếu RAM.
 #
 # Tài nguyên (yêu cầu 2026-12-09: dùng ít): một replica, JVM Serial GC, heap tối đa 50% của limit 384 Mi. Node k8s-cp
-# lúc thêm đang dùng 84% RAM. Số đo thật ghi ở cuối file sau khi chạy trên lab.
+# lúc thêm đang dùng 84% RAM. Đo 2026-12-09 (kubectl top, pod trên k8s-w1): khởi động 6 s; rảnh 229 Mi, 2m CPU; sau ba
+# lần đọc 100 message và danh sách consumer group: 245 Mi. Lên gần limit (OOMKilled) thì nâng limit, đừng bỏ readOnly.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
