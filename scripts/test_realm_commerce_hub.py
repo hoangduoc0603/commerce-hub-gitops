@@ -203,14 +203,19 @@ class Admin:
         else:
             data = {"grant_type": "password", "client_id": "admin-cli", "username": env("KC_ADMIN_USER"),
                     "password": env("KC_ADMIN_PASSWORD")}
-        r = Browser().request(f"{KC_ADMIN_URL}/realms/master/protocol/openid-connect/token", data)
+        self.data = data
+        self.token()  # hỏng cấu hình admin thì dừng ngay từ đầu
+
+    def token(self):
+        """Token mới cho mỗi lần gọi: token của realm master sống vài phút, phép chờ SLOW=1 kéo dài 16 phút."""
+        r = Browser().request(f"{KC_ADMIN_URL}/realms/master/protocol/openid-connect/token", self.data)
         assert r.status == 200, f"không lấy được token admin: {r.status} {r.body}"
-        self.token = json.loads(r.body)["access_token"]
+        return json.loads(r.body)["access_token"]
 
     def call(self, method, path, payload=None):
         req = urllib.request.Request(f"{KC_ADMIN_URL}/admin/realms/{REALM}{path}", method=method,
                                      data=json.dumps(payload).encode() if payload is not None else None,
-                                     headers={"Authorization": f"Bearer {self.token}",
+                                     headers={"Authorization": f"Bearer {self.token()}",
                                               "Content-Type": "application/json"})
         with urllib.request.urlopen(req) as r:
             body = r.read().decode()
