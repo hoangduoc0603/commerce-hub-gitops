@@ -34,7 +34,7 @@ spec:
   postgresql:
     parameters:
       # Khoảng 25% memory của pod (docs Resource management). Các tham số khác giữ mặc định cho tới khi có số đo.
-      shared_buffers: 256MB
+      shared_buffers: 128MB
     # Ai được nối vào database nào (G0-08 quyết định A; chuẩn postgres-cnpg.md mục "Phân quyền kết nối").
     # Operator ghép file theo thứ tự: luật cố định (local peer cho metrics exporter và postgres, cert cho
     # streaming_replica và cnpg_pooler_pgbouncer) → các dòng dưới đây → dòng mặc định `host all all all scram-sha-256`.
@@ -47,20 +47,18 @@ spec:
     # chỉ reload, không restart pod.
     # Docs: https://cloudnative-pg.io/docs/1.30/postgresql_conf/, https://www.postgresql.org/docs/18/auth-pg-hba-conf.html
     pg_hba:
-      # hello gỡ ở G1-06: bỏ dòng của nó là role hello_* (còn trong PostgreSQL vì retain) không đăng nhập được nữa.
-      - hostssl workspace workspace_migrator,workspace_app all scram-sha-256
-      - hostssl keycloak keycloak all scram-sha-256
+      # hello, workspace, keycloak gỡ 2026-12-15. Chưa có service nào nên chỉ còn dòng reject.
       - host all all all reject
 
-  # requests = limits cho cả CPU và memory: QoS Guaranteed (docs Resource management). Memory theo ngân sách 1 024 Mi
-  # (ticket 04 của map); CPU không phải ràng buộc của lab (node 4–6 vCPU, request hiện dưới 1 core mỗi node).
+  # requests = limits cho cả CPU và memory: QoS Guaranteed (docs Resource management). Memory 512 Mi từ 2026-12-15 (trước
+  # là 1 024 Mi): lab chỉ để học, đỉnh working set 7 ngày 154 Mi. CPU không phải ràng buộc của lab (node 4–6 vCPU).
   resources:
     requests:
       cpu: "1"
-      memory: 1024Mi
+      memory: 512Mi
     limits:
       cpu: "1"
-      memory: 1024Mi
+      memory: 512Mi
 
   # local-path: volume gắn node (shared-nothing như docs khuyên). Provisioner không thực thi size; số này là ước lượng
   # cho G0–G1. Một volume, không tách WAL (cùng một đĩa ảo).

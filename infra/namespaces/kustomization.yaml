@@ -5,6 +5,5 @@
 # Ticket G0-22.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-resources:
-  # hello (G0-22) gỡ ở G1-06.
-  - workspace.yaml
+# hello (G0-22) gỡ ở G1-06; workspace (G1-06) gỡ 2026-12-15 khi dừng commerce-hub. Hiện không có service nào.
+resources: []

@@ -56,15 +56,17 @@ spec:
               memory: 256Mi
       containers:
         - name: argocd-repo-server
+          # 352 Mi từ 2026-12-15: bị OOMKilled lúc lab khởi động lại (mọi app render cùng lúc), đỉnh working set 7 ngày
+          # 254/256 Mi. 352 = đỉnh × 1,3 làm tròn lên bội 32 Mi (scripts/memory-audit.sh). GOMEMLIMIT khoảng 90% limit.
           env:
             - name: GOMEMLIMIT
-              value: 230MiB
+              value: 320MiB
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 352Mi
             limits:
-              memory: 256Mi
+              memory: 352Mi
 ---
 apiVersion: apps/v1
 kind: Deployment

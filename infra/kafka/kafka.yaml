@@ -1,4 +1,8 @@
-# Cụm Kafka main: Kafka 4.3.2 KRaft, 3 node dual-role (controller + broker), một node mỗi VM. Ticket G1-01.
+# Cụm Kafka main: Kafka 4.3.2 KRaft, 1 node dual-role (controller + broker). Ticket G1-01; thu về 1 node 2026-12-15.
+#
+# Từ 2026-12-15 cụm chỉ dùng để học (lab/spring-microservices), không chạy commerce-hub: dựng lại từ 3 node xuống 1 để
+# bớt khoảng 2 Gi RAM. Mất một VM là mất Kafka, không có replication; học replication, ISR, failover thì dựng cụm 3 node
+# riêng trên kind.
 # Chuẩn: docs/standards/kafka.md (Cụm KRaft trên Strimzi, Cấu hình broker, Lệch chuẩn có chủ đích ở home lab). ADR-0004.
 # Mẫu: packaging/examples/kafka/kafka-with-dual-role-nodes.yaml của Strimzi 1.3.1.
 #
@@ -16,7 +20,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
-  replicas: 3
+  replicas: 1
   roles:
     - controller
     - broker
@@ -33,7 +37,7 @@ spec:
         deleteClaim: false
         # Metadata log KRaft chung volume với dữ liệu (pool chỉ có một volume).
         kraftMetadata: shared
-  # 1 Gi mỗi broker, request = limit (kafka.md, ADR-0004 bảng "Ngân sách G1"). Heap 512m; phần còn lại cho metaspace,
+  # 1 Gi, request = limit (đỉnh working set 7 ngày của broker 3 node là 850–955 Mi, đo 2026-12-15) (kafka.md, ADR-0004 bảng "Ngân sách G1"). Heap 512m; phần còn lại cho metaspace,
   # buffer mạng, direct memory. Page cache của log nằm trong cgroup nhưng kernel thu hồi được trước khi OOM.
   # CPU không đặt limit (tránh throttle khi rebalance, phục hồi replica).
   resources:
@@ -45,19 +49,6 @@ spec:
   jvmOptions:
     -Xms: 512m
     -Xmx: 512m
-  template:
-    pod:
-      # Mỗi node một VM: mất một VM vẫn còn 2/3 controller và 2/3 replica (kafka.md). required, không preferred: hai node
-      # chung VM thì mất VM đó là mất quorum. Cụm có đúng 3 VM và k8s-cp không có taint, nên đủ chỗ (request k8s-cp
-      # 5 216 / 7 200 Mi trước Kafka). Hệ quả: một VM hỏng thì pod của nó Pending (PV local-path cũng gắn chặt node).
-      affinity:
-        podAntiAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            - labelSelector:
-                matchLabels:
-                  strimzi.io/cluster: main
-                  strimzi.io/pool-name: dual-role
-              topologyKey: kubernetes.io/hostname
 ---
 apiVersion: kafka.strimzi.io/v1
 kind: Kafka
@@ -84,21 +75,17 @@ spec:
         type: internal
         tls: false
     config:
-      # Độ bền (kafka.md mục "Cấu hình broker"): RF 3, min ISR 2 thì mất một broker vẫn ghi được và không mất dữ liệu đã ack.
-      default.replication.factor: 3
-      # Từ Kafka 4.1, khi bật Eligible Leader Replicas (cụm này bật) Kafka dùng giá trị mức cụm, không dùng giá trị mức broker.
-      # Đo 2026-11-29 (bản ghi thí nghiệm G1 mục 1): giá trị này đã thành giá trị mức cụm (DYNAMIC_DEFAULT_BROKER_CONFIG=2),
-      # ai ghi chưa xác minh. Mỗi KafkaTopic vẫn tự đặt min.insync.replicas: "2" (kafka.md) để không dựa vào chi tiết đó.
-      min.insync.replicas: 2
-      offsets.topic.replication.factor: 3
-      transaction.state.log.replication.factor: 3
-      transaction.state.log.min.isr: 2
+      # 1 broker nên mọi replication factor và min ISR là 1 (giá trị lớn hơn số broker thì tạo topic lỗi). Ghi tường minh
+      # min.insync.replicas: bỏ đi thì Strimzi cũng ép về 1, nhưng đọc file là thấy chính sách.
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
       # Topic chỉ tạo từ KafkaTopic: topic tự tạo mang cấu hình mặc định và Topic Operator có thể không sửa được.
       auto.create.topics.enable: false
-      # Xóa topic là thủ tục có chủ đích (kafka.md): commit bật true, xóa, commit tắt lại. Config tĩnh, mỗi lần đổi là một lượt
-      # rolling restart 3 broker. Khi false, broker từ chối mọi DeleteTopics (TopicDeletionDisabledException), kể cả từ Topic
-      # Operator khi một KafkaTopic bị xóa hay prune.
-      delete.topic.enable: false
+      # Lab học: cho xóa topic (trước 2026-12-15 là false, xóa topic phải bật tạm rồi rolling restart broker).
+      delete.topic.enable: true
   entityOperator:
     # Topic Operator có limit: image operator đặt -XX:MaxRAMPercentage, không có limit thì heap tính theo RAM node (kafka.md).
     # 256 Mi theo ngân sách G1.

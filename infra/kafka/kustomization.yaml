@@ -3,5 +3,4 @@ kind: Kustomization
 namespace: kafka
 resources:
   - kafka.yaml
-  # KafkaTopic của từng service, mỗi service một file (G1-06; lý do đặt ở đây: đầu file topics/workspace.yaml).
-  - topics/workspace.yaml
+  # KafkaTopic của từng service, mỗi service một file topics/<svc>.yaml (G1-06). topics/workspace.yaml gỡ 2026-12-15.

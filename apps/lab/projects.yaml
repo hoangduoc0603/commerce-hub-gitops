@@ -44,7 +44,7 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
-  description: Hạ tầng của lab (Argo CD, Sealed Secrets, cửa vào cụm, PostgreSQL, Kafka, LGTM, Keycloak). Chỉ admin.
+  description: Hạ tầng của lab (Argo CD, Sealed Secrets, cửa vào cụm, PostgreSQL, Kafka, LGTM). Chỉ admin.
   # Mỗi Helm repo của bên thứ ba được liệt kê đích danh (không wildcard), thêm cùng commit với app dùng nó.
   sourceRepos:
     - https://github.com/hoangduoc0603/commerce-hub-gitops.git
@@ -92,9 +92,8 @@ spec:
     # Chart OCI public nên Argo CD không cần repository Secret (docs declarative-setup "public OCI Helm chart").
     - ghcr.io/hoangduoc0603/charts
   # Thêm service: thêm namespace ở đây trong cùng commit thêm infra/namespaces/<svc>.yaml (G0-22).
-  destinations:
-    - server: https://kubernetes.default.svc
-      namespace: workspace
+  # workspace gỡ 2026-12-15; hiện không có namespace service nào.
+  destinations: []
   clusterResourceWhitelist: []
   namespaceResourceBlacklist:
     # Hàng rào của namespace do platform đặt; service không tự nới.
